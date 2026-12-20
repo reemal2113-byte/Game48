@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تحدي النسخ الاحتياطي</title>
+<meta name="claude:search" content="Bilingual English and Arabic light-themed quiz game about backups, recovery and resilience for first-year secondary cybersecurity students. Play alone or as a two-player contest, answer matching, multiple-choice, true or false and short-answer questions, earn points, streaks, stars and badges. Also known as a cybersecurity review quiz.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: sticky HUD on top, one level scene + one question card at a time; light theme, each of the 4 parts has its own accent. */
+:root{
+  --bg:#f3f7ff; --bg2:#e6efff; --card:#ffffff; --card2:#f2f6ff; --line:#cddaf3;
+  --fg:#14213d; --mute:#566789; --ok:#14a064; --bad:#d63b3b; --gold:#e8a300; --goldtext:#9a6400;
+  --a:#2f6fd6; --a2:#1d4fa8; --p1:#2f6fd6; --p2:#d6455f;
+  --font-ar:"Cairo","Segoe UI",Tahoma,sans-serif; --font-en:"Space Grotesk","Segoe UI",Arial,sans-serif;
+  color-scheme:light;
+}
+[data-part="1"]{--a:#2f6fd6;--a2:#1d4fa8}
+[data-part="2"]{--a:#6b46d6;--a2:#4b2fa6}
+[data-part="3"]{--a:#d6455f;--a2:#a82a42}
+[data-part="4"]{--a:#c26a0a;--a2:#8f4d06}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ar);font-size:16px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px;
+  background-image:radial-gradient(1000px 500px at 85% -10%,color-mix(in srgb,var(--a) 16%,transparent),transparent 60%),radial-gradient(800px 500px at 0% 40%,color-mix(in srgb,var(--a2) 10%,transparent),transparent 60%),linear-gradient(color-mix(in srgb,var(--line) 55%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--line) 55%,transparent) 1px,transparent 1px);
+  background-size:auto,auto,44px 44px,44px 44px;background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
+#app{max-width:820px;margin:0 auto}
+.en{direction:ltr;text-align:left;font-family:var(--font-en)}
+.ar{direction:rtl;text-align:right;font-family:var(--font-ar)}
+.only-en .ar{display:none!important}.only-ar .en{display:none!important}
+.mute{color:var(--mute)}
+
+.hud{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);padding:10px 0 8px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.hud-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.brand{font-weight:800;font-size:1rem;display:flex;align-items:center;gap:8px}
+.brand svg{width:26px;height:26px;color:var(--a)}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);padding:3px 11px;border-radius:99px;font-weight:700;font-variant-numeric:tabular-nums;font-size:.92rem}
+.chip svg{width:18px;height:18px}
+.chip.fire svg{color:#f07a1e}.chip.pts svg{color:var(--gold)}
+.chip.bump{animation:bump .5s}
+@keyframes bump{40%{transform:scale(1.18)}}
+.pc{display:flex;align-items:center;gap:7px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:2px 11px;font-weight:700;font-size:.92rem;transition:border-color .2s,box-shadow .2s}
+.pc i{width:10px;height:10px;border-radius:50%;background:var(--pc)}
+.pc b{font-family:var(--font-en);font-variant-numeric:tabular-nums;color:var(--goldtext)}
+.pc.on{border-color:var(--pc);box-shadow:0 0 0 3px color-mix(in srgb,var(--pc) 20%,transparent)}
+.pc.bump{animation:bump .5s}
+.bar{height:7px;background:var(--bg2);border-radius:9px;overflow:hidden;margin-top:9px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a2),var(--a));border-radius:9px;transition:width .5s}
+
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:14px;box-shadow:0 6px 20px rgba(40,70,140,.07)}
+.scene{direction:ltr;border-radius:18px;overflow:hidden;border:1px solid var(--line);margin-bottom:14px;background:var(--bg2)}
+.scene svg{display:block;width:100%;height:auto}
+.scene text{font-family:var(--font-en);font-size:12px;fill:var(--fg)}
+.scene .t2{fill:var(--mute);font-size:11px}
+h1{font-size:clamp(1.7rem,6vw,2.5rem);line-height:1.25;margin:0 0 4px;font-weight:800}
+h2{font-size:1.35rem;margin:0 0 2px;font-weight:800}
+.eyebrow{font-family:var(--font-en);letter-spacing:.14em;text-transform:uppercase;font-size:.74rem;color:var(--a);font-weight:700}
+.btn{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:800;color:#fff;background:linear-gradient(180deg,var(--a),var(--a2));padding:12px 26px;border-radius:14px;font-size:1.05rem;box-shadow:0 5px 0 color-mix(in srgb,var(--a2) 70%,#000);transition:transform .1s,box-shadow .1s}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 color-mix(in srgb,var(--a2) 70%,#000)}
+.btn.ghost{background:var(--card);color:var(--fg);box-shadow:0 4px 0 var(--line);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{font:inherit;font-weight:700;font-size:.85rem;color:var(--mute);background:none;border:0;padding:4px 12px;border-radius:9px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--a2);color:#fff}
+
+.school{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:8px 14px;margin:10px auto 14px;display:inline-block;max-width:100%}
+.school b{display:block;font-size:1.05rem;color:var(--a2)}
+.school span{font-size:.9rem;color:var(--mute)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.mode{font:inherit;color:var(--fg);text-align:center;background:var(--card2);border:2px solid var(--line);border-radius:16px;padding:14px 10px;cursor:pointer;transition:border-color .15s,transform .15s,background .15s}
+.mode:hover{transform:translateY(-1px)}
+.mode[aria-pressed="true"]{border-color:var(--a);background:color-mix(in srgb,var(--a) 10%,var(--card))}
+.mode svg{width:44px;height:44px;color:var(--a)}
+.mode b{display:block;font-size:1.1rem}
+.mode small{display:block;color:var(--mute);font-size:.85rem;line-height:1.45}
+.names{display:grid;gap:10px;margin:0 0 16px;text-align:start}
+.names label{display:flex;align-items:center;gap:10px;font-weight:700}
+.names label i{width:12px;height:12px;border-radius:50%;flex:none}
+.names input{flex:1;min-width:0;font:inherit;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card);color:var(--fg)}
+.names input:focus{outline:none;border-color:var(--a)}
+
+.qmeta{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:.85rem;gap:8px;flex-wrap:wrap}
+.qnum{font-family:var(--font-en);font-weight:700;color:var(--a)}
+.q-en{font-size:1.18rem;font-weight:700;line-height:1.45}
+.q-ar{font-size:1.12rem;color:var(--mute);margin-top:4px}
+.turn{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:8px 14px;border-radius:12px;font-weight:800;background:color-mix(in srgb,var(--pc) 12%,var(--card));border:2px solid var(--pc)}
+.turn i{width:12px;height:12px;border-radius:50%;background:var(--pc);flex:none}
+.opts{display:grid;gap:10px;margin-top:16px}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:start;width:100%;font:inherit;color:var(--fg);background:var(--card2);border:2px solid var(--line);border-radius:14px;padding:11px 14px;cursor:pointer;transition:border-color .15s,transform .15s,background .15s}
+.opt:hover:not(:disabled){border-color:var(--a);transform:translateY(-1px)}
+.opt .k{flex:none;width:28px;height:28px;border-radius:9px;background:var(--bg2);display:grid;place-items:center;font-family:var(--font-en);font-weight:700;font-size:.85rem;color:var(--a2)}
+.opt .tx{flex:1;min-width:0}
+.opt .tx .en{font-weight:600}.opt .tx .ar{color:var(--mute);font-size:.95rem}
+.opt.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card))}
+.opt.ok .k{background:var(--ok);color:#fff}
+.opt.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card));opacity:.8;animation:shake .35s}
+.opt:disabled{cursor:default}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.tf{grid-template-columns:1fr 1fr}
+.tf .opt{justify-content:center;text-align:center;align-items:center;padding:18px 10px}
+.tf .tx .en{font-size:1.15rem;font-weight:800}.tf .tx .ar,.tf .tx .en{text-align:center}
+textarea{width:100%;min-height:96px;margin-top:16px;border-radius:14px;border:2px solid var(--line);background:var(--card2);color:var(--fg);font:inherit;padding:12px;resize:vertical}
+textarea:focus{outline:none;border-color:var(--a)}
+
+.fb{margin-top:16px;border-radius:14px;padding:14px 16px;border:2px solid var(--line);background:var(--card2);animation:pop .35s}
+.fb.good{border-color:var(--ok)}.fb.warn{border-color:var(--bad)}
+.fb .head{font-weight:800;font-size:1.1rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.fb .head .en{font-size:1.05rem}
+.gain{font-family:var(--font-en);font-weight:700;color:var(--goldtext);background:color-mix(in srgb,var(--gold) 20%,transparent);padding:1px 10px;border-radius:99px;font-size:.9rem;white-space:nowrap}
+.fb .why{margin-top:8px;font-size:.95rem}
+.fb .why .ar{color:var(--mute)}
+.prow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-weight:700}
+.prow:last-of-type{border-bottom:0}
+.prow i{width:10px;height:10px;border-radius:50%;background:var(--pc);flex:none}
+.prow span.n{flex:1;min-width:0;overflow-wrap:anywhere}
+.prow svg{width:22px;height:22px}
+.prow .okc{color:var(--ok)}.prow .bdc{color:var(--bad)}
+.model{margin-top:12px;padding:12px;border-radius:12px;background:var(--card2);border:1px dashed var(--a)}
+.model .lbl{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--a);font-weight:700}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}}
+.next{margin-top:16px;display:flex;justify-content:center}
+
+.stars{display:flex;gap:6px;justify-content:center;margin:10px 0}
+.stars svg{width:46px;height:46px;color:var(--line)}
+.stars svg.on{color:var(--gold);animation:pop .5s backwards}
+.stars.sm svg{width:24px;height:24px}
+.badge{display:inline-flex;align-items:center;gap:12px;background:var(--card2);border:2px solid var(--a);padding:10px 18px;border-radius:16px;margin:8px 0}
+.badge svg{width:42px;height:42px;color:var(--a)}
+.center{text-align:center}
+.big{font-family:var(--font-en);font-size:3rem;font-weight:700;color:var(--goldtext);line-height:1;font-variant-numeric:tabular-nums}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.grid3 div,.vs>div{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 6px;text-align:center}
+.grid3 b{display:block;font-family:var(--font-en);font-size:1.4rem;font-variant-numeric:tabular-nums}
+.grid3 span{font-size:.8rem;color:var(--mute)}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.vs>div{border:2px solid var(--pc);padding:12px 8px}
+.vs.win>div.w{background:color-mix(in srgb,var(--gold) 18%,var(--card));}
+.vs b{display:block;font-size:1.05rem;overflow-wrap:anywhere}
+.vs .sc{font-family:var(--font-en);font-size:2rem;font-weight:700;color:var(--goldtext);line-height:1.1}
+.vs span{font-size:.82rem;color:var(--mute)}
+.parts-list{display:grid;gap:8px;margin:14px 0}
+.parts-list div{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card2);border-radius:12px;padding:8px 14px;border-inline-start:5px solid var(--a);text-align:start}
+.parts-list svg{width:20px;height:20px;color:var(--gold)}
+.credit{text-align:center;margin:22px 0 0;padding:14px 8px 0;border-top:1px solid var(--line);color:var(--mute);font-size:.88rem;line-height:1.7}
+.credit b{display:block;color:var(--fg);font-size:1rem}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
+@media (max-width:520px){.tf{grid-template-columns:1fr}.grid3{gap:6px}.modes{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head><body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-db" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="32" cy="14" rx="20" ry="7"/><path d="M12 14v32c0 4 9 7 20 7s20-3 20-7V14"/><path d="M12 30c0 4 9 7 20 7s20-3 20-7"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 48h30a11 11 0 0 0 1-22 16 16 0 0 0-30-3A12.5 12.5 0 0 0 18 48z"/></symbol>
+<symbol id="i-shield" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M32 6l20 7v16c0 14-9 23-20 28C21 52 12 43 12 29V13z"/><path d="M23 31l6 6 12-13"/></symbol>
+<symbol id="i-clock" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="22"/><path d="M32 18v15l10 6"/></symbol>
+<symbol id="i-server" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="8" width="46" height="14" rx="3"/><rect x="9" y="25" width="46" height="14" rx="3"/><rect x="9" y="42" width="46" height="14" rx="3"/><path d="M17 15h.01M17 32h.01M17 49h.01"/></symbol>
+<symbol id="i-lock" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="28" width="36" height="26" rx="5"/><path d="M22 28v-7a10 10 0 0 1 20 0v7"/><path d="M32 38v7"/></symbol>
+<symbol id="i-restore" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 32a20 20 0 1 0 6-14"/><path d="M10 8v12h12"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M36 6L14 36h16l-4 22 24-32H34z"/></symbol>
+<symbol id="i-x" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"><path d="M16 16l32 32M48 16L16 48"/></symbol>
+<symbol id="i-check" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 33l12 12 24-26"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8h24v14a12 12 0 0 1-24 0z"/><path d="M20 12H8c0 10 5 15 12 16M44 12h12c0 10-5 15-12 16M32 34v12M22 56h20M26 46h12v10H26z"/></symbol>
+<symbol id="i-flame" viewBox="0 0 64 64"><path fill="currentColor" d="M32 4c2 10 14 16 14 32a14 14 0 0 1-28 0c0-8 4-12 8-16 0 6 3 8 5 8 0-10-2-16 1-24z"/></symbol>
+<symbol id="i-star" viewBox="0 0 64 64"><path fill="currentColor" d="M32 4l8 20 21 1-16 13 5 21-18-12-18 12 5-21L3 25l21-1z"/></symbol>
+<symbol id="i-coin" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="currentColor"/><path d="M32 18v28M24 26h12a5 5 0 0 1 0 10H24" stroke="#0a1124" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<canvas id="fx"></canvas>
+<div id="app" dir="rtl"></div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s);
+const ic=(n,st='')=>`<svg style="${st}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+
+/* ---------- Content (English + Arabic) ---------- */
+const TERMS=[
+ {en:'Backup',ar:'النسخ الاحتياطي',m:{en:'A separate copy of data kept so lost or damaged data can be recovered.',ar:'نسخة منفصلة من البيانات تُحفظ لاستعادة البيانات المفقودة أو التالفة.'},
+  x:{en:'A backup is your safety net: a separate copy that survives when the original is lost or damaged.',ar:'النسخة الاحتياطية هي شبكة الأمان: نسخة منفصلة تبقى سليمة عند فقدان الأصل أو تلفه.'}},
+ {en:'Restore test',ar:'اختبار الاستعادة',m:{en:'Testing whether a backup can be restored and the data works correctly.',ar:'اختبار ما إذا كان يمكن استعادة النسخة الاحتياطية وأن البيانات تعمل بشكل صحيح.'},
+  x:{en:'Only a restore test proves that a backup really works.',ar:'اختبار الاستعادة وحده يثبت أن النسخة الاحتياطية تعمل فعلاً.'}},
+ {en:'Redundancy',ar:'التكرار الاحتياطي',m:{en:'Extra or duplicate components that help a service continue when one part fails.',ar:'مكونات إضافية أو مكررة تساعد الخدمة على الاستمرار عند تعطل أحد الأجزاء.'},
+  x:{en:'Redundancy keeps a service running through a failure, for example a mirrored disk pair.',ar:'التكرار الاحتياطي يُبقي الخدمة تعمل أثناء العطل، مثل زوج الأقراص المتطابقة (Mirror).'}},
+ {en:'Recovery',ar:'التعافي / الاسترجاع',m:{en:'Returning data or services to a usable state after a failure.',ar:'إعادة البيانات أو الخدمات إلى حالة قابلة للاستخدام بعد حدوث عطل.'},
+  x:{en:'Recovery is the act of getting back to a working state after something goes wrong.',ar:'التعافي هو العودة إلى حالة العمل بعد حدوث مشكلة.'}},
+ {en:'RPO (Recovery Point Objective)',ar:'هدف نقطة الاسترداد (RPO)',m:{en:'The maximum amount of data loss the organization can accept, measured in time.',ar:'الحد الأقصى لفقدان البيانات الذي تقبله المنظمة، ويُقاس بالزمن.'},
+  x:{en:'RPO looks backward: how far back in time can you afford to lose data?',ar:'RPO ينظر إلى الماضي: إلى أي مدى زمني يمكنك تحمّل فقدان البيانات؟'}},
+ {en:'RTO (Recovery Time Objective)',ar:'هدف زمن الاسترداد (RTO)',m:{en:'A planned limit for how long a service can remain unavailable.',ar:'حد مخطط لمدة بقاء الخدمة غير متاحة.'},
+  x:{en:'RTO looks forward: how long can the service stay down before recovery must finish?',ar:'RTO ينظر إلى المستقبل: كم من الوقت يمكن أن تبقى الخدمة متوقفة قبل اكتمال الاسترداد؟'}}
+];
+const O=(en,ar)=>({en,ar});
+const MC=[
+ {en:'Which backup copies all data every time?',ar:'أي نسخة احتياطية تنسخ جميع البيانات في كل مرة؟',
+  o:[O('Incremental backup','نسخ تزايدي (Incremental)'),O('Full backup','نسخ كامل (Full)'),O('Differential backup','نسخ تفاضلي (Differential)'),O('Restore test','اختبار الاستعادة')],a:1,
+  x:{en:'A full backup copies everything each time. It is the simplest to restore, but the slowest and largest.',ar:'النسخ الكامل ينسخ كل شيء في كل مرة. هو الأسهل في الاستعادة لكنه الأبطأ والأكبر حجماً.'}},
+ {en:'Which backup copies changes made since the last backup?',ar:'أي نسخة احتياطية تنسخ التغييرات التي حدثت منذ آخر نسخة احتياطية؟',
+  o:[O('Incremental backup','نسخ تزايدي (Incremental)'),O('Full backup','نسخ كامل (Full)'),O('Redundancy','التكرار الاحتياطي'),O('RTO','RTO')],a:0,
+  x:{en:'Incremental copies only what changed since the previous backup of any kind, so it is fast and small.',ar:'النسخ التزايدي ينسخ فقط ما تغيّر منذ آخر نسخة من أي نوع، فهو سريع وصغير الحجم.'}},
+ {en:'Which backup copies all changes made since the last full backup?',ar:'أي نسخة احتياطية تنسخ جميع التغييرات التي حدثت منذ آخر نسخة كاملة؟',
+  o:[O('Full backup','نسخ كامل (Full)'),O('Incremental backup','نسخ تزايدي (Incremental)'),O('Differential backup','نسخ تفاضلي (Differential)'),O('Restore test','اختبار الاستعادة')],a:2,
+  x:{en:'Differential always counts from the last FULL backup, so it grows each day until the next full backup.',ar:'النسخ التفاضلي يحسب دائماً من آخر نسخة كاملة، لذلك يكبر حجمه كل يوم حتى النسخة الكاملة التالية.'}},
+ {en:'What does the 3-2-1 rule recommend?',ar:'ماذا توصي قاعدة 3-2-1؟',
+  o:[O('Three passwords, two users, one server','ثلاث كلمات مرور، ومستخدمان، وخادم واحد'),O('Three copies, two media types, one offsite or offline copy','ثلاث نسخ، ونوعان من الوسائط، ونسخة واحدة خارج الموقع أو غير متصلة'),O('Three servers, two backups, one password','ثلاثة خوادم، ونسختان احتياطيتان، وكلمة مرور واحدة'),O('Three files, two folders, one computer','ثلاثة ملفات، ومجلدان، وحاسوب واحد')],a:1,
+  x:{en:'3 copies of your data, on 2 different media types, with 1 copy kept offsite or offline.',ar:'3 نسخ من بياناتك، على نوعين مختلفين من الوسائط، مع نسخة واحدة خارج الموقع أو غير متصلة بالشبكة.'}},
+ {en:'Why should a restore test be performed regularly?',ar:'لماذا يجب إجراء اختبار الاستعادة بانتظام؟',
+  o:[O('To make backups larger','لجعل النسخ الاحتياطية أكبر حجماً'),O('To prove that data can be recovered correctly','لإثبات أن البيانات يمكن استرجاعها بشكل صحيح'),O('To delete duplicate files','لحذف الملفات المكررة'),O('To stop all updates','لإيقاف جميع التحديثات')],a:1,
+  x:{en:'A backup you have never tested is only an assumption. Regular tests turn it into proof.',ar:'النسخة التي لم تُختبر أبداً مجرد افتراض. الاختبار المنتظم يحوّلها إلى دليل مؤكد.'}},
+ {en:'What is the main purpose of redundancy?',ar:'ما الهدف الرئيسي من التكرار الاحتياطي (Redundancy)؟',
+  o:[O('To keep a service running when a component fails','إبقاء الخدمة تعمل عند تعطل أحد المكونات'),O('To create an archive of old files','إنشاء أرشيف للملفات القديمة'),O('To measure data loss','قياس فقدان البيانات'),O('To test a backup file','اختبار ملف النسخة الاحتياطية')],a:0,
+  x:{en:'Redundancy is about availability: when one part fails, another takes over.',ar:'التكرار الاحتياطي يخص الإتاحة: عند تعطل جزء، يتولى جزء آخر العمل.'}},
+ {en:'What may happen when a file is deleted from a mirrored disk pair?',ar:'ماذا قد يحدث عند حذف ملف من زوج أقراص متطابقة (Mirror)؟',
+  o:[O('It is restored automatically','يُستعاد تلقائياً'),O('It may be deleted from both copies','قد يُحذف من النسختين معاً'),O('It is moved offsite','يُنقل إلى خارج الموقع'),O('The RTO becomes zero','يصبح RTO صفراً')],a:1,
+  x:{en:'Mirroring copies every change instantly, including deletions. That is why mirroring is not a backup.',ar:'الأقراص المتطابقة تنسخ كل تغيير فوراً، بما في ذلك الحذف. لهذا السبب التطابق ليس نسخة احتياطية.'}},
+ {en:'What does RPO tell an organization?',ar:'ماذا يخبر RPO المنظمة؟',
+  o:[O('How long recovery takes','كم تستغرق عملية الاسترداد'),O('How many servers are needed','كم عدد الخوادم المطلوبة'),O('How much data loss is acceptable','كم مقدار فقدان البيانات المقبول'),O('Which media type to buy','أي نوع من الوسائط يجب شراؤه')],a:2,
+  x:{en:'RPO = how much data loss is acceptable, measured in time (for example, 1 hour of data).',ar:'RPO = مقدار فقدان البيانات المقبول، ويُقاس بالزمن (مثل ساعة واحدة من البيانات).'}},
+ {en:'What does RTO tell an organization?',ar:'ماذا يخبر RTO المنظمة؟',
+  o:[O('How much data can be lost','كم يمكن أن تُفقد من البيانات'),O('How long the service can be down','كم يمكن أن تتوقف الخدمة'),O('How many copies are stored','كم عدد النسخ المخزنة'),O('How often files are deleted','كم مرة تُحذف الملفات')],a:1,
+  x:{en:'RTO = how long the service can be down before it must be back online.',ar:'RTO = المدة التي يمكن أن تتوقف فيها الخدمة قبل أن يجب أن تعود للعمل.'}}
+];
+const TF=[
+ {en:'A backup is proven only when a restore test succeeds.',ar:'لا تثبت صحة النسخة الاحتياطية إلا عند نجاح اختبار الاستعادة.',a:true,
+  x:{en:'True. Until you restore it successfully, you only hope the backup works.',ar:'صحيح. قبل أن تستعيدها بنجاح، أنت فقط تأمل أن تعمل النسخة.'}},
+ {en:'Redundancy and backup solve exactly the same problem.',ar:'التكرار الاحتياطي والنسخ الاحتياطي يحلان المشكلة نفسها تماماً.',a:false,
+  x:{en:'False. Redundancy keeps a service running during a failure. A backup recovers data after loss, deletion or damage.',ar:'خطأ. التكرار يُبقي الخدمة تعمل أثناء العطل، أما النسخ الاحتياطي فيستعيد البيانات بعد الفقدان أو الحذف أو التلف.'}},
+ {en:'A backup should be restored to a separate test system, not over live data.',ar:'يجب استعادة النسخة الاحتياطية على نظام اختبار منفصل، وليس فوق البيانات الحية.',a:true,
+  x:{en:'True. Restoring over live data could overwrite or corrupt what is still good.',ar:'صحيح. الاستعادة فوق البيانات الحية قد تكتب فوق بيانات سليمة أو تُتلفها.'}},
+ {en:'An offsite or offline copy helps protect backups from local disasters or network attacks.',ar:'النسخة خارج الموقع أو غير المتصلة تساعد في حماية النسخ الاحتياطية من الكوارث المحلية أو هجمات الشبكة.',a:true,
+  x:{en:'True. A fire, flood or ransomware attack on your network cannot reach a copy that is far away or disconnected.',ar:'صحيح. الحريق أو الفيضان أو هجوم الفدية على شبكتك لا يستطيع الوصول إلى نسخة بعيدة أو غير متصلة.'}}
+];
+const SA=[
+ {en:'Give one example of a backup stored on a different media type.',ar:'اذكر مثالاً واحداً على نسخة احتياطية مخزنة على نوع وسائط مختلف.',
+  m:{en:'Example: storing one backup on an external hard drive and another in cloud storage.',ar:'مثال: تخزين نسخة على قرص صلب خارجي ونسخة أخرى في التخزين السحابي.'}},
+ {en:'Explain the difference between RPO and RTO.',ar:'اشرح الفرق بين RPO و RTO.',
+  m:{en:'RPO is the maximum acceptable amount of data loss; RTO is the maximum acceptable downtime or target time to restore the service.',ar:'RPO هو أقصى مقدار مقبول لفقدان البيانات، أما RTO فهو أقصى مدة توقف مقبولة أو الزمن المستهدف لاستعادة الخدمة.'}},
+ {en:'A school makes a backup every night but can only afford to lose one hour of data. What should the school improve?',ar:'مدرسة تأخذ نسخة احتياطية كل ليلة لكنها لا تتحمل فقدان أكثر من ساعة واحدة من البيانات. ماذا يجب أن تحسّن المدرسة؟',
+  m:{en:'Increase backup frequency or use continuous data protection so the possible data loss is no more than one hour.',ar:'زيادة تكرار النسخ الاحتياطي أو استخدام الحماية المستمرة للبيانات بحيث لا يتجاوز الفقدان المحتمل ساعة واحدة.'}},
+ {en:'A server must be restored within two hours, but the restore process takes six hours. Which recovery objective is not being met?',ar:'يجب استعادة خادم خلال ساعتين، لكن عملية الاستعادة تستغرق ست ساعات. أي هدف استرداد لم يتحقق؟',
+  m:{en:'RTO, because the required recovery time is two hours but restoration takes six hours.',ar:'هدف RTO، لأن زمن الاسترداد المطلوب ساعتان بينما الاستعادة تستغرق ست ساعات.'}}
+];
+
+const PARTS=[
+ {n:1,en:'Key Terms',ar:'المصطلحات الأساسية',sub:{en:'Six core terms. Match each term to its meaning.',ar:'ستة مصطلحات أساسية. اربط كل مصطلح بمعناه الصحيح.'},
+  badge:{en:'Term Master',ar:'خبير المصطلحات'},icon:'lock'},
+ {n:2,en:'Multiple Choice',ar:'اختيار من متعدد',sub:{en:'Backup types, the 3-2-1 rule, RPO and RTO.',ar:'أنواع النسخ، وقاعدة 3-2-1، وRPO وRTO.'},
+  badge:{en:'Backup Strategist',ar:'خبير استراتيجية النسخ'},icon:'db'},
+ {n:3,en:'True or False',ar:'صح أم خطأ',sub:{en:'Decide if each statement is true or false.',ar:'حدد هل كل عبارة صحيحة أم خاطئة.'},
+  badge:{en:'Fact Checker',ar:'مدقق الحقائق'},icon:'shield'},
+ {n:4,en:'Short Answer',ar:'إجابة قصيرة',sub:{en:'Write your answer, then compare it with the model answer.',ar:'اكتب إجابتك ثم قارنها بالإجابة النموذجية.'},
+  badge:{en:'Recovery Planner',ar:'مخطط التعافي'},icon:'clock'}
+];
+
+/* build question list */
+const Q=[];
+TERMS.forEach((t,i)=>{
+  const idx=[i,(i+1)%6,(i+2)%6,(i+4)%6];
+  Q.push({part:1,type:'mc',n:i+1,
+    en:`Choose the correct meaning for: <b>${t.en}</b>`,ar:`اختر المعنى الصحيح للمصطلح: <b>${t.ar}</b>`,
+    o:idx.map(j=>TERMS[j].m),a:0,x:t.x});
+});
+MC.forEach((q,i)=>Q.push({part:2,type:'mc',n:7+i,...q}));
+TF.forEach((q,i)=>Q.push({part:3,type:'tf',n:16+i,...q}));
+SA.forEach((q,i)=>Q.push({part:4,type:'sa',n:20+i,...q}));
+
+/* ---------- Scenes (inline illustrations) ---------- */
+function use(n,x,y,s,c){return `<use href="#i-${n}" x="${x}" y="${y}" width="${s}" height="${s}" style="color:${c}"/>`}
+function scene(p,hero){
+  const A='var(--a)',F='var(--fg)',M='var(--mute)';
+  const bg=`<defs><linearGradient id="g${p}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--a2)" stop-opacity=".28"/><stop offset="1" stop-color="var(--bg2)"/></linearGradient></defs><rect width="640" height="${hero?200:170}" fill="url(#g${p})"/><circle cx="560" cy="30" r="90" fill="${A}" opacity=".12"/><circle cx="60" cy="150" r="70" fill="${A}" opacity=".1"/>`;
+  let b='',h=hero?200:170;
+  if(p===1){
+    b=[['lock','BACKUP',70],['restore','RESTORE TEST',200],['shield','REDUNDANCY',330],['clock','RPO · RTO',460]].map(([i,l,x])=>`${use(i,x,34,70,A)}<text x="${x+35}" y="132" text-anchor="middle">${l}</text>`).join('')+`<path d="M150 70h40M280 70h40M410 70h40" stroke="${M}" stroke-width="2" stroke-dasharray="5 5"/>`;
+  }
+  if(p===2||p===0){
+    b=`${use('server',40,hero?46:36,72,F)}<text x="76" y="${hero?150:130}" text-anchor="middle">ORIGINAL</text>
+    <path d="M122 ${hero?82:72}h60" stroke="${A}" stroke-width="3" stroke-dasharray="6 5"/>
+    ${use('db',190,hero?30:20,64,A)}${use('db',190,hero?96:86,64,A)}
+    <text x="222" y="${hero?176:156}" text-anchor="middle">COPY 1 · COPY 2</text>
+    <path d="M262 ${hero?78:68}h70" stroke="${A}" stroke-width="3" stroke-dasharray="6 5"/>
+    ${use('cloud',340,hero?40:30,84,A)}<text x="382" y="${hero?150:130}" text-anchor="middle">OFFSITE</text>
+    <text x="500" y="${hero?66:56}" class="t2">3 copies</text><text x="500" y="${hero?92:82}" class="t2">2 media types</text><text x="500" y="${hero?118:108}" class="t2">1 offsite / offline</text>
+    <text x="478" y="${hero?66:56}" fill="${A}" style="font-weight:700;font-size:15px">3</text><text x="478" y="${hero?92:82}" fill="${A}" style="font-weight:700;font-size:15px">2</text><text x="478" y="${hero?118:108}" fill="${A}" style="font-weight:700;font-size:15px">1</text>`;
+  }
+  if(p===3){
+    b=`${use('db',90,30,80,F)}${use('db',290,30,80,F)}
+    <path d="M178 64h104M178 84h104" stroke="${A}" stroke-width="3" stroke-dasharray="6 5"/>
+    <text x="130" y="140" text-anchor="middle">DISK A</text><text x="330" y="140" text-anchor="middle">DISK B (MIRROR)</text>
+    ${use('x',112,52,36,'var(--bad)')}${use('x',312,52,36,'var(--bad)')}
+    <text x="450" y="70" class="t2">Delete a file</text><text x="450" y="90" class="t2">&#8594; gone from both.</text><text x="450" y="118" fill="${A}" style="font-weight:700;font-size:13px">Mirror ≠ Backup</text>`;
+  }
+  if(p===4){
+    b=`<path d="M40 112H600" stroke="${M}" stroke-width="3"/>
+    ${use('db',108,38,52,A)}<text x="134" y="140" text-anchor="middle">LAST BACKUP</text>
+    ${use('bolt',290,38,52,'var(--bad)')}<text x="316" y="140" text-anchor="middle">FAILURE</text>
+    ${use('check',494,40,48,'var(--ok)')}<text x="518" y="140" text-anchor="middle">SERVICE BACK</text>
+    <path d="M136 98H312" stroke="${A}" stroke-width="3"/><path d="M142 92l-8 6 8 6M306 92l8 6-8 6" stroke="${A}" stroke-width="3" fill="none"/>
+    <text x="224" y="86" text-anchor="middle" fill="${A}" style="font-weight:700">RPO · data loss</text>
+    <path d="M322 98H516" stroke="var(--gold)" stroke-width="3"/><path d="M510 92l8 6-8 6" stroke="var(--gold)" stroke-width="3" fill="none"/>
+    <text x="420" y="86" text-anchor="middle" fill="var(--gold)" style="font-weight:700">RTO · downtime</text>`;
+  }
+  return `<div class="scene"><svg viewBox="0 0 640 ${h}" role="img" aria-label="illustration">${bg}${b}</svg></div>`;
+}
+
+/* ---------- State ---------- */
+const PRAISE=[['Excellent!','ممتاز!'],['Great job!','أحسنت!'],['Spot on!','إجابة دقيقة!'],['Well done!','عمل رائع!'],['Brilliant!','مبدع!'],['You nailed it!','أصبت الهدف!']];
+const RETRY=[['Not quite. Try again!','ليست الإجابة الصحيحة. حاول مرة أخرى!'],['Good attempt. Look closer.','محاولة جيدة. دقق أكثر.'],['Almost there. You can do it!','قريب جداً. أنت قادر على ذلك!']];
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PCOL=['var(--p1)','var(--p2)'];
+const ALL=Q.map((q,i)=>i);
+const setup={n:1,names:['','']};
+let S={mode:'both'};
+const app=$('#app');
+
+function fresh(list,n,names){
+  S={mode:S.mode||'both',list,n,view:'intro',i:0,pi:0,tries:0,done:false,
+     pl:Array.from({length:n},(_,k)=>({name:(names&&names[k])||(n===1?'اللاعب':'اللاعب '+(k+1)),pts:0,streak:0,best:0,res:{}}))};
+}
+function playerName(k){return esc(S.pl[k].name)}
+
+function hudInner(bumpAll){
+  const done=S.list?S.i/S.list.length*100:0,b=bumpAll?' bump':'';
+  let stats;
+  if(S.n===2){
+    stats=S.pl.map((p,k)=>`<div class="pc${S.view==='q'&&S.pi===k&&!S.revealed?' on':''}${b}" style="--pc:${PCOL[k]}"><i></i><span>${esc(p.name)}</span><b>${p.pts}</b></div>`).join('');
+  }else{
+    const p=S.pl[0];
+    stats=`<div class="chip fire${b}">${ic('flame')}<span>${p.streak}</span></div><div class="chip pts${b}">${ic('coin')}<span>${p.pts}</span></div>`;
+  }
+  return `<div class="hud-row"><div class="brand">${ic('shield')}<span>تحدي النسخ الاحتياطي</span></div><div class="stats">${stats}</div></div>
+  <div class="bar" role="progressbar" aria-valuenow="${Math.round(done)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${done}%"></i></div>`;
+}
+function hud(){return `<header class="hud" id="hud">${hudInner()}</header>`}
+function updHud(bump){$('#hud').innerHTML=hudInner(bump)}
+function setMode(m){S.mode=m;document.body.classList.toggle('only-en',m==='en');document.body.classList.toggle('only-ar',m==='ar')}
+function modeSeg(){return `<div class="seg" role="group" aria-label="اللغة">${[['both','عربي + EN'],['ar','عربي'],['en','English']].map(([k,l])=>`<button data-m="${k}" aria-pressed="${S.mode===k}">${l}</button>`).join('')}</div>`}
+function bindMode(){document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{setMode(b.dataset.m);document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===S.mode))})}
+function setPart(p){document.body.dataset.part=p||1}
+function credit(){return `<footer class="credit"><b>تصميم : ريمال محمد الحربي -٢٠٢٦</b>مدرسة الموهوبات التقنية الثانوية<br>الصف الأول الثانوي · مادة الأمن السيبراني (Cybersecurity)</footer>`}
+
+/* ---------- Views ---------- */
+function render(){
+  setMode(S.mode);
+  if(S.view==='start')start();
+  else if(S.view==='intro')intro();
+  else if(S.view==='q')question();
+  else if(S.view==='end')partEnd();
+  else if(S.view==='final')final();
+  app.insertAdjacentHTML('beforeend',credit());
+}
+function goStart(){S={mode:S.mode,view:'start'};render();window.scrollTo({top:0})}
+function start(){
+  setPart(2);
+  const two=setup.n===2;
+  app.innerHTML=`<div style="padding-top:14px">${scene(2,true)}
+  <div class="panel center"><div class="eyebrow">Cybersecurity Fundamentals · Lesson 48</div>
+  <div class="school"><b>مدرسة الموهوبات التقنية الثانوية</b><span>الصف الأول الثانوي · مادة الأمن السيبراني (Cybersecurity)</span></div>
+  <h1>تحدي النسخ الاحتياطي والتعافي</h1>
+  <div class="en" style="text-align:center;font-size:1.3rem;font-weight:700;color:var(--mute)">Backups, Recovery and Resilience</div>
+  <p class="mute" style="margin:14px auto 0;max-width:540px">٢٣ سؤالاً في أربع مراحل. اجمع النقاط وحافظ على سلسلة الإجابات الصحيحة، أو تحدَّ زميلتك في مسابقة.<br><span class="en" style="display:block;text-align:center;font-size:.92rem">23 questions, 4 levels. Earn points and build a streak, or challenge a classmate.</span></p>
+  <div class="modes">
+    <button class="mode" data-n="1" aria-pressed="${!two}">${ic('shield')}<b>لاعب واحد</b><small class="en" style="text-align:center">Single player</small><small>تدرّب وحدك، ومعك محاولة ثانية عند الخطأ</small></button>
+    <button class="mode" data-n="2" aria-pressed="${two}">${ic('trophy')}<b>لاعبان · مسابقة</b><small class="en" style="text-align:center">Two players · Contest</small><small>تجيبان عن كل سؤال بالتناوب، والفائز الأعلى نقاطاً</small></button>
+  </div>
+  <div class="names">
+    <label><i style="background:var(--p1)"></i><span>${two?'اللاعب الأول':'الاسم'}</span><input id="n0" maxlength="20" autocomplete="off" placeholder="${two?'اسم اللاعب الأول':'اكتب اسمك (اختياري)'}" value="${esc(setup.names[0])}"></label>
+    ${two?`<label><i style="background:var(--p2)"></i><span>اللاعب الثاني</span><input id="n1" maxlength="20" autocomplete="off" placeholder="اسم اللاعب الثاني" value="${esc(setup.names[1])}"></label>`:''}
+  </div>
+  <div class="row" style="justify-content:center;margin-bottom:18px">${modeSeg()}</div>
+  <button class="btn" id="go">ابدأ التحدي · Start</button></div></div>`;
+  bindMode();
+  document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{setup.n=+b.dataset.n;render()});
+  const keep=()=>{setup.names[0]=$('#n0').value;if($('#n1'))setup.names[1]=$('#n1').value};
+  $('#n0').oninput=keep;if($('#n1'))$('#n1').oninput=keep;
+  $('#go').onclick=()=>{keep();const m=S.mode;const nm=setup.names.map(x=>x.trim().slice(0,20));
+    S={mode:m};fresh(ALL,setup.n,nm);render();window.scrollTo({top:0})};
+}
+function curQ(){return Q[S.list[S.i]]}
+function intro(){
+  const q=curQ(),P=PARTS[q.part-1];setPart(q.part);
+  const cnt=S.list.filter(i=>Q[i].part===q.part).length;
+  app.innerHTML=hud()+`${scene(q.part)}<div class="panel center">
+  <div class="eyebrow">Level ${P.n} / 4</div><h2>${P.ar}</h2><div class="en" style="text-align:center;font-weight:700;font-size:1.15rem">${P.en}</div>
+  <p class="mute" style="margin:10px 0 2px">${P.sub.ar}</p><p class="en mute" style="text-align:center;margin:0 0 16px">${P.sub.en}</p>
+  <p style="margin:0 0 16px"><span class="chip" style="display:inline-flex">${cnt} أسئلة · questions</span>${S.n===2?` <span class="chip" style="display:inline-flex">${playerName(0)} ⟷ ${playerName(1)}</span>`:''}</p>
+  <button class="btn" id="go">ابدأ المرحلة</button></div>`;
+  $('#go').onclick=()=>{S.view='q';render();window.scrollTo({top:0})};
+}
+function optsHtml(){
+  const tf=curQ().type==='tf';
+  return S.opts.map((o,i)=>`<button class="opt" data-i="${i}">${tf?'':`<span class="k">${'ABCD'[i]}</span>`}<span class="tx"><div class="en">${o.en}</div><div class="ar">${o.ar}</div></span></button>`).join('');
+}
+function turnHtml(){return S.n===2?`<div class="turn" style="--pc:${PCOL[S.pi]}"><i></i><span>الدور على: ${playerName(S.pi)} <span class="en" style="display:inline">· Turn</span></span></div>`:''}
+function bindOpts(){document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(b))}
+function question(){
+  const q=curQ();setPart(q.part);S.tries=0;S.done=false;S.pi=0;S.picks=[];S.revealed=false;S.rates=[];
+  let body='';
+  if(q.type==='mc')S.opts=shuffle(q.o.map((o,i)=>({...o,ok:i===q.a})));
+  if(q.type==='tf')S.opts=[{en:'True',ar:'صحيح',ok:q.a===true},{en:'False',ar:'خطأ',ok:q.a===false}];
+  if(q.type==='sa')body=`<textarea id="ta" dir="auto" placeholder="اكتب إجابتك هنا · Write your answer here"></textarea><div class="next" id="sab"><button class="btn" id="show">اعرض الإجابة النموذجية · Show model answer</button></div>`;
+  else body=`<div class="opts${q.type==='tf'?' tf':''}" id="opts">${optsHtml()}</div>`;
+  app.innerHTML=hud()+`${scene(q.part)}<div class="panel"><div class="qmeta"><span class="qnum">Q${q.n} / 23</span><span class="mute">${PARTS[q.part-1].ar} · <span class="en" style="display:inline">${PARTS[q.part-1].en}</span></span></div>
+  <div class="q-en en">${q.en}</div><div class="q-ar ar">${q.ar}</div><div id="turn">${q.type==='sa'?'':turnHtml()}</div>${body}<div id="fb"></div></div>`;
+  if(q.type==='sa')$('#show').onclick=showModel;else bindOpts();
+}
+function award(p,base,first){
+  let bonus=0;
+  if(first){p.streak++;p.best=Math.max(p.best,p.streak);if(p.streak%3===0)bonus=5}else p.streak=0;
+  p.pts+=base+bonus;return {p:base,bonus};
+}
+function pick(btn){
+  if(S.done)return;
+  const o=S.opts[+btn.dataset.i];
+  if(S.n===2)return pick2(o);
+  const q=curQ(),p=S.pl[0];S.tries++;
+  if(o.ok){
+    S.done=true;
+    const first=S.tries===1,base=first?10:S.tries===2?5:2,r=award(p,base,first);
+    p.res[S.list[S.i]]={first,pts:r.p+r.bonus};
+    document.querySelectorAll('.opt').forEach(b=>b.disabled=true);btn.classList.add('ok');
+    const msg=first?rnd(PRAISE):['Correct!','صحيح!'];
+    showFb('good',msg,[{k:0,ok:true,p:r.p,bonus:r.bonus}],q.x);
+    if(first&&p.streak>=3)burst(.35);
+    updHud(true);
+  }else{
+    btn.classList.add('no');btn.disabled=true;p.streak=0;
+    const rt=rnd(RETRY);
+    $('#fb').innerHTML=`<div class="fb warn"><div class="head"><span class="ar">${rt[1]}</span><span class="en">${rt[0]}</span></div></div>`;
+    updHud(false);
+  }
+}
+/* two players: each answers the same question, correct answer is revealed after both */
+function pick2(o){
+  S.picks[S.pi]=o.ok;
+  if(S.pi<S.n-1){
+    S.pi++;
+    document.querySelectorAll('.opt').forEach(b=>b.disabled=true);
+    updHud();
+    $('#fb').innerHTML=`<div class="fb"><div class="head"><span class="ar">تم تسجيل إجابة ${playerName(S.pi-1)}. مرّر الجهاز إلى ${playerName(S.pi)}.</span></div>
+    <div class="en why">Answer saved. Pass the device to ${playerName(S.pi)}.</div></div>
+    <div class="next"><button class="btn" id="rdy">${playerName(S.pi)} جاهز · Ready</button></div>`;
+    $('#turn').innerHTML=turnHtml();
+    $('#rdy').onclick=()=>{$('#fb').innerHTML='';$('#opts').innerHTML=optsHtml();bindOpts()};
+  }else reveal2();
+}
+function reveal2(){
+  S.done=true;S.revealed=true;const q=curQ();
+  document.querySelectorAll('.opt').forEach((b,i)=>{b.disabled=true;if(S.opts[i].ok)b.classList.add('ok')});
+  const rows=S.pl.map((p,k)=>{const ok=S.picks[k];const r=award(p,ok?10:0,ok);p.res[S.list[S.i]]={first:ok,pts:r.p+r.bonus};return {k,ok,p:r.p,bonus:r.bonus}});
+  const n=rows.filter(r=>r.ok).length;
+  const msg=n===2?['Both correct!','كلاكما أصاب!']:n===0?['No points this round. Learn from it!','لا نقاط هذه الجولة. تعلّما من الشرح!']:['One point leader!','تقدّم أحدكما في هذه الجولة!'];
+  S.pi=-1;showFb(n?'good':'warn',msg,rows,q.x);updHud(true);
+  if(rows.some(r=>r.ok&&S.pl[r.k].streak>=3))burst(.35);
+}
+function nextLabel(){return S.i===S.list.length-1||Q[S.list[S.i+1]].part!==curQ().part?'أنهِ المرحلة · Finish level':'السؤال التالي · Next'}
+function showFb(kind,msg,rows,x,extra=''){
+  let head,bonusTxt='';
+  if(S.n===1){
+    const r=rows[0];
+    head=`<div class="head"><span><span class="ar">${msg[1]}</span> <span class="en" style="display:inline"> ${msg[0]}</span></span><span class="gain">+${r.p}${r.bonus?` +${r.bonus} streak`:''}</span></div>`;
+    if(r.bonus)bonusTxt=`<div class="why"><span class="ar">سلسلة ${S.pl[0].streak} إجابات صحيحة متتالية! نقاط إضافية.</span><div class="en">${S.pl[0].streak} correct in a row! Bonus points.</div></div>`;
+  }else{
+    head=`<div class="head"><span><span class="ar">${msg[1]}</span> <span class="en" style="display:inline"> ${msg[0]}</span></span></div>`+
+      rows.map(r=>`<div class="prow" style="--pc:${PCOL[r.k]}"><i></i><span class="n">${playerName(r.k)}</span>${r.ok?`<span class="okc">${ic('check')}</span>`:`<span class="bdc">${ic('x')}</span>`}<span class="gain">+${r.p+r.bonus}${r.bonus?' ★':''}</span></div>`).join('');
+  }
+  $('#fb').innerHTML=`<div class="fb ${kind}">${head}${bonusTxt}${x?`<div class="why"><div class="en">${x.en}</div><div class="ar">${x.ar}</div></div>`:''}${extra}</div>
+  <div class="next"><button class="btn" id="nx">${nextLabel()}</button></div>`;
+  $('#nx').onclick=advance;$('#nx').focus({preventScroll:true});
+}
+function showModel(){
+  const q=curQ();
+  $('#sab').remove();$('#ta').readOnly=true;S.pi=0;S.rates=[];
+  $('#fb').innerHTML=`<div class="model"><div class="lbl">Model answer · الإجابة النموذجية</div><div class="en" style="margin-top:6px;font-weight:600">${q.m.en}</div><div class="ar mute">${q.m.ar}</div></div><div id="rate"></div>`;
+  rateStep();
+}
+function rateStep(){
+  $('#turn').innerHTML=S.n===2?turnHtml():'';updHud();
+  $('#rate').innerHTML=`<p class="center" style="margin:14px 0 8px;font-weight:700">${S.n===2?playerName(S.pi)+': ':''}قارن إجابتك. هل غطّت الفكرة نفسها؟ <span class="en" style="display:block;text-align:center;font-weight:500;color:var(--mute)">Compare your answer. Did it cover the same idea?</span></p>
+  <div class="row" style="justify-content:center"><button class="btn" id="y">نعم، إجابتي صحيحة · Yes</button><button class="btn ghost" id="n">أحتاج مراجعة · Need review</button></div>`;
+  $('#y').onclick=()=>rate(true);$('#n').onclick=()=>rate(false);
+}
+function rate(ok){
+  S.rates[S.pi]=ok;
+  if(S.pi<S.n-1){S.pi++;rateStep();return}
+  const q=curQ();S.done=true;S.revealed=true;
+  const rows=S.pl.map((p,k)=>{const r=award(p,S.rates[k]?10:3,S.rates[k]);p.res[S.list[S.i]]={first:S.rates[k],pts:r.p+r.bonus};return {k,ok:S.rates[k],p:r.p,bonus:r.bonus}});
+  $('#rate').remove();$('#turn').innerHTML='';S.pi=-1;
+  const msg=S.n===1?(rows[0].ok?rnd(PRAISE):['Good effort! Review the model answer once more.','جهد جيد! راجع الإجابة النموذجية مرة أخرى.']):['Great teamwork!','عمل رائع منكما!'];
+  const mdl=$('.model');
+  showFb(rows.some(r=>r.ok)?'good':'warn',msg,rows,null);
+  updHud(true);
+  if(rows.some(r=>r.ok&&S.pl[r.k].streak>=3))burst(.35);
+}
+function advance(){
+  const cur=curQ();S.i++;S.revealed=false;
+  const last=S.i>=S.list.length;
+  if(last||Q[S.list[S.i]].part!==cur.part){S.endPart=cur.part;S.view='end'}else S.view='q';
+  render();window.scrollTo({top:0});
+}
+function partStats(p,part){
+  const ids=S.list.filter(i=>Q[i].part===part);
+  const ok=ids.filter(i=>p.res[i]?.first).length;
+  const pts=ids.reduce((a,i)=>a+(p.res[i]?.pts||0),0);
+  const ratio=ids.length?ok/ids.length:0;
+  return {ok,n:ids.length,pts,stars:ratio>=.8?3:ratio>=.5?2:1};
+}
+function starsHtml(n,sm){return `<div class="stars${sm?' sm':''}">${[1,2,3].map(i=>`<svg class="${i<=n?'on':''}" style="animation-delay:${i*.18}s"><use href="#i-star"/></svg>`).join('')}</div>`}
+function partEnd(){
+  const part=S.endPart,P=PARTS[part-1];setPart(part);
+  const lastPart=S.i>=S.list.length;
+  const btn=`<button class="btn" id="nx">${lastPart?'اعرض النتيجة النهائية · Final result':'المرحلة التالية · Next level'}</button>`;
+  const badge=`<div class="badge">${ic(P.icon)}<div style="text-align:start"><div style="font-weight:800">${P.badge.ar}</div><div class="en" style="font-size:.9rem;color:var(--mute)">${P.badge.en}</div></div></div>`;
+  let inner,best=1;
+  if(S.n===1){
+    const p=S.pl[0],st=partStats(p,part);best=st.stars;
+    const msgs=[['Keep practicing, you are getting there!','واصل التدريب، أنت في الطريق الصحيح!'],['Good work! Solid understanding.','عمل جيد! فهم متين.'],['Outstanding! You mastered this level.','رائع! لقد أتقنت هذه المرحلة.']];
+    const m=msgs[st.stars-1];
+    inner=`${starsHtml(st.stars)}${badge}
+    <div class="grid3"><div><b>${st.ok}/${st.n}</b><span>من المحاولة الأولى<br>first try</span></div><div><b>+${st.pts}</b><span>نقاط المرحلة<br>level points</span></div><div><b>${p.best}</b><span>أفضل سلسلة<br>best streak</span></div></div>
+    <p style="font-weight:700;margin:6px 0 0">${m[1]}</p><p class="en mute" style="text-align:center;margin:0 0 16px">${m[0]}</p>`;
+  }else{
+    const st=S.pl.map(p=>partStats(p,part));best=Math.max(...st.map(s=>s.stars));
+    const a=st[0].pts,b=st[1].pts;
+    const lead=a===b?['Tied in this level!','تعادل في هذه المرحلة!']:[`${esc(S.pl[a>b?0:1].name)} leads this level!`,`${esc(S.pl[a>b?0:1].name)} يتصدر هذه المرحلة!`];
+    const tot=S.pl.map(p=>p.pts);
+    inner=`${badge}<div class="vs">${S.pl.map((p,k)=>`<div style="--pc:${PCOL[k]}"><b>${esc(p.name)}</b>${starsHtml(st[k].stars,true)}<div class="sc">+${st[k].pts}</div><span>${st[k].ok}/${st[k].n} صحيحة · correct</span></div>`).join('')}</div>
+    <p style="font-weight:800;margin:6px 0 0">${lead[1]}</p><p class="en mute" style="text-align:center;margin:0 0 6px">${lead[0]}</p>
+    <p class="mute" style="margin:0 0 16px">المجموع الآن · Total: ${esc(S.pl[0].name)} ${tot[0]} — ${tot[1]} ${esc(S.pl[1].name)}</p>`;
+  }
+  app.innerHTML=hud()+`<div class="panel center"><div class="eyebrow">Level ${part} complete</div><h2>أكملتم المرحلة ${part}</h2>${inner}${btn}</div>`;
+  burst(best/3);
+  $('#nx').onclick=()=>{S.view=lastPart?'final':'intro';render();window.scrollTo({top:0})};
+}
+function final(){
+  setPart(4);
+  const total=S.list.length;
+  if(S.n===2){
+    const [a,b]=S.pl,tie=a.pts===b.pts,w=a.pts>b.pts?0:1;
+    const fa=S.list.filter(i=>a.res[i]?.first).length,fb=S.list.filter(i=>b.res[i]?.first).length;
+    app.innerHTML=hud()+`<div class="panel center"><div style="color:var(--gold)"><svg style="width:84px;height:84px"><use href="#i-trophy"/></svg></div>
+    <div class="eyebrow">Final result</div>
+    <h1>${tie?'تعادل!':'الفائز: '+esc(S.pl[w].name)}</h1><div class="en" style="text-align:center;font-weight:700;color:var(--mute);font-size:1.1rem">${tie?'It is a tie!':'Winner: '+esc(S.pl[w].name)}</div>
+    <div class="vs ${tie?'':'win'}" style="margin-top:16px">${S.pl.map((p,k)=>`<div class="${!tie&&k===w?'w':''}" style="--pc:${PCOL[k]}"><b>${esc(p.name)}</b><div class="sc">${p.pts}</div><span>${[fa,fb][k]}/${total} صحيحة · correct</span><br><span>أفضل سلسلة ${p.best} · best streak</span></div>`).join('')}</div>
+    <div class="parts-list">${PARTS.map(P=>{const s0=partStats(a,P.n),s1=partStats(b,P.n);return `<div data-part="${P.n}"><span>${P.ar}</span><span class="en" style="display:inline;white-space:nowrap">${s0.pts} : ${s1.pts}</span></div>`}).join('')}</div>
+    <p style="font-weight:700;margin:6px 0 0">${tie?'مستوى متقارب جداً! جولة إضافية؟':'تهانينا! مسابقة رائعة بينكما.'}</p><p class="en mute" style="text-align:center;margin:0 0 18px">${tie?'Evenly matched! Rematch?':'Congratulations! Great contest.'}</p>
+    <div class="row" style="justify-content:center"><button class="btn" id="rs">مسابقة جديدة · Rematch</button><button class="btn ghost" id="hm">الرئيسية · Home</button></div></div>`;
+    burst(1);
+    $('#rs').onclick=()=>{const nm=S.pl.map(p=>p.name);fresh(ALL,2,nm);render();window.scrollTo({top:0})};
+    $('#hm').onclick=goStart;return;
+  }
+  const p=S.pl[0],first=S.list.filter(i=>p.res[i]?.first).length,pct=Math.round(first/total*100);
+  const missed=S.list.filter(i=>!p.res[i]?.first);
+  const rank=pct>=90?['أسطورة التعافي','Recovery Legend']:pct>=70?['خبير النسخ الاحتياطي','Backup Expert']:pct>=50?['متدرب متقدم','Rising Defender']:['بداية قوية','Strong Start'];
+  const enc=pct>=70?['You are ready for the exam. Excellent work!','أنت جاهز للاختبار. عمل ممتاز!']:['Review the missed questions and try again. Every attempt makes you stronger!','راجع الأسئلة التي أخطأت فيها وحاول مرة أخرى. كل محاولة تجعلك أقوى!'];
+  app.innerHTML=hud()+`<div class="panel center"><div style="color:var(--gold)"><svg style="width:84px;height:84px"><use href="#i-trophy"/></svg></div>
+  <div class="eyebrow">Final result</div><h1>${rank[0]}</h1><div class="en" style="text-align:center;font-weight:700;color:var(--mute);font-size:1.1rem">${rank[1]}</div>
+  <div style="margin:14px 0"><div class="big">${p.pts}</div><span class="mute">نقطة · points</span></div>
+  <div class="grid3"><div><b>${pct}%</b><span>من المحاولة الأولى<br>first-try accuracy</span></div><div><b>${first}/${total}</b><span>إجابات صحيحة<br>correct first time</span></div><div><b>${p.best}</b><span>أفضل سلسلة<br>best streak</span></div></div>
+  <div class="parts-list">${PARTS.map(P=>{const s=partStats(p,P.n);return `<div data-part="${P.n}"><span>${P.ar} <span class="en" style="display:inline;color:var(--mute)">· ${P.en}</span></span><span class="row" style="gap:2px;flex-wrap:nowrap">${[1,2,3].map(i=>`<svg style="color:${i<=s.stars?'var(--gold)':'var(--line)'}"><use href="#i-star"/></svg>`).join('')}</span></div>`}).join('')}</div>
+  <p style="font-weight:700;margin:6px 0 0">${enc[1]}</p><p class="en mute" style="text-align:center;margin:0 0 18px">${enc[0]}</p>
+  <div class="row" style="justify-content:center">${missed.length?`<button class="btn" id="rv">راجع ${missed.length} أسئلة · Review missed</button>`:''}<button class="btn ghost" id="rs">ابدأ من جديد · Restart</button><button class="btn ghost" id="hm">الرئيسية · Home</button></div></div>`;
+  burst(pct/100);
+  if(missed.length)$('#rv').onclick=()=>{fresh(missed,1,[p.name]);render();window.scrollTo({top:0})};
+  $('#rs').onclick=()=>{fresh(ALL,1,[p.name]);render();window.scrollTo({top:0})};
+  $('#hm').onclick=goStart;
+}
+
+/* ---------- Confetti ---------- */
+const cv=$('#fx'),cx=cv.getContext('2d');let parts=[],raf=0;
+function size(){cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio}addEventListener('resize',size);size();
+function burst(k){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const cols=['#2f6fd6','#6b46d6','#d6455f','#e8a300','#14a064'];
+  const n=Math.round(40+110*Math.min(1,k)),d=devicePixelRatio;
+  for(let i=0;i<n;i++)parts.push({x:cv.width/2,y:cv.height*.35,vx:(Math.random()-.5)*14*d,vy:(-Math.random()*13-3)*d,g:.32*d,s:(4+Math.random()*5)*d,c:cols[i%5],r:Math.random()*6,vr:(Math.random()-.5)*.4,l:100+Math.random()*50});
+  if(!raf)loop();
+}
+function loop(){
+  cx.clearRect(0,0,cv.width,cv.height);
+  parts=parts.filter(p=>p.l>0);
+  parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.r+=p.vr;p.l--;cx.save();cx.translate(p.x,p.y);cx.rotate(p.r);cx.globalAlpha=Math.min(1,p.l/30);cx.fillStyle=p.c;cx.fillRect(-p.s/2,-p.s/3,p.s,p.s*.6);cx.restore()});
+  raf=parts.length?requestAnimationFrame(loop):0;if(!raf)cx.clearRect(0,0,cv.width,cv.height);
+}
+S={mode:'both',view:'start'};
+render();
+</script>
+
+</body></html>
